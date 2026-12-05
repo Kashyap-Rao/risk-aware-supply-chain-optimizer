@@ -70,7 +70,7 @@ if res is None:
 else:
     plan = res["plan"]
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("ML-MILP Total Cost", f"${res['ml_cost']:,.2f}", f"{((res['ml_cost'] - res['trad_cost'])/max(1e-5, res['trad_cost']))*100:+.1f}% vs Static")
+    c1.metric("ML-MILP Total Cost", f"${res['ml_cost']:,.2f}", f"{((res['ml_cost'] - res['trad_cost'])/max(1e-5, res['trad_cost']))*100:+.1f}% vs Static", delta_color="inverse",)
     c2.metric("Unmet Demand", f"{res['ml_unmet']:.1f} units", f"{res['ml_unmet'] - res['trad_unmet']:+.1f} vs Static", delta_color="inverse")
     c3.metric("Expedited Share", f"{res['expedited_share']:.1f}%")
     c4.metric("Warehouse Util.", f"{res['warehouse_util']:.1f}%")
