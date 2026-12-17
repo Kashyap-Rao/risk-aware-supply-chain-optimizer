@@ -113,6 +113,40 @@ else:
     ]
     st.dataframe(plan[display_cols].round(2), use_container_width=True)
 
+    # --- Layer 3: AI Operations Copilot (RAG + Groq) ---
+    st.markdown("---")
+    st.subheader("AI Disruption Copilot (RAG + SOP Citations)")
+
+    # Auto-flag the SKU with the highest delay probability for the selected day
+    highest_risk_idx = plan["pred_delay_prob"].idxmax()
+    default_sku = plan.loc[highest_risk_idx, "category_name"]
+    selected_sku = st.selectbox(
+        "Select SKU to diagnose (defaults to highest delay risk)",
+         plan["category_name"].tolist(),
+         index=int(highest_risk_idx),
+    )
+
+    if st.button("Generate SOP Mitigation Checklist"):
+        sku_row = plan[plan["category_name"] == selected_sku].iloc[0].to_dict()
+        constraints = {
+            "utilization_pct": (plan["total_ordered"].sum() / warehouse_cap) * 100,
+            "warehouse_cap": warehouse_cap,
+            "freight_std": freight_std,
+            "freight_exp": freight_exp,
+            "sla_fee": sla_penalty_rate,
+        }
+        api_key = st.secrets.get("GROQ_API_KEY", None)
+        with st.spinner("Retrieving SOPs from ChromaDB & generating checklist via Groq..."):
+            try:
+                memo, used_sops = generate_mitigation_plan(sku_row, constraints, api_key=api_key)
+                st.markdown(memo)
+                with st.expander("View Retrieved SOP Chunks (ChromaDB)"):
+                    for s in used_sops:
+                        st.markdown(f"**`{s['source']}` — {s['section']}**")
+                        st.caption(s["content"])
+            except Exception as e:
+                st.error(f"Copilot error: {e}")
+    
     csv_export = plan[["order_day"] + display_cols].to_csv(index=False).encode("utf-8")
     st.download_button(
         label="Export Daily ERP Purchase Orders (CSV)",
