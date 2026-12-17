@@ -42,7 +42,7 @@ def parse_sop_scenario(prompt: str, current_params: dict) -> tuple[dict, str]:
 
     try:
         resp = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+            model="openai/gpt-oss-120b",
             temperature=0.1,
             response_format={"type": "json_object"},
             messages=[
