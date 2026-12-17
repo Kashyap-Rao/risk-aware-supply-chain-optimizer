@@ -129,11 +129,11 @@ else:
     if st.button("Generate SOP Mitigation Checklist"):
         sku_row = plan[plan["category_name"] == selected_sku].iloc[0].to_dict()
         constraints = {
-            "utilization_pct": (plan["total_ordered"].sum() / warehouse_cap) * 100,
-            "warehouse_cap": warehouse_cap,
-            "freight_std": freight_std,
-            "freight_exp": freight_exp,
-            "sla_fee": sla_penalty_rate,
+            "utilization_pct": res["warehouse_util"],
+            "warehouse_cap": current_params["warehouse_cap"],
+            "freight_std": current_params["freight_std"],
+            "freight_exp": current_params["freight_exp"],
+            "sla_fee": current_params["sla_penalty_rate"],
         }
         api_key = st.secrets.get("GROQ_API_KEY", None)
         with st.spinner("Retrieving SOPs from ChromaDB & generating checklist via Groq..."):
