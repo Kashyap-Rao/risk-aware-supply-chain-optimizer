@@ -10,3 +10,5 @@ plotly
 joblib
 groq
 psycopg[binary]
+chromadb
+sentence-transformers
