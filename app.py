@@ -3,6 +3,7 @@ import plotly.graph_objects as go
 from database import load_forecast_data
 from optimizer import DEFAULT_PARAMS, solve_replenishment_milp
 from llm_copilot import parse_sop_scenario, generate_sop_debrief
+from copilot import generate_mitigation_plan
 
 st.set_page_config(page_title="Risk-Aware Supply Chain Optimizer", layout="wide")
 
