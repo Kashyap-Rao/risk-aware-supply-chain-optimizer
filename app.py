@@ -3,9 +3,15 @@ import plotly.graph_objects as go
 from database import load_forecast_data
 from optimizer import DEFAULT_PARAMS, solve_replenishment_milp
 from llm_copilot import parse_sop_scenario, generate_sop_debrief
-from copilot import generate_mitigation_plan
 
 st.set_page_config(page_title="Risk-Aware Supply Chain Optimizer", layout="wide")
+
+
+@st.cache_data(show_spinner=False)
+def cached_solve(snap_df, params_tuple):
+    """Caches MILP solver results so UI interactions don't re-solve identical states."""
+    return solve_replenishment_milp(snap_df, dict(params_tuple))
+
 
 # Initialize shared session state for manual sliders + LLM Copilot
 for k, v in DEFAULT_PARAMS.items():
@@ -37,8 +43,9 @@ st.session_state["freight_exp"] = st.sidebar.number_input("Expedited Freight ($/
 st.session_state["sla_penalty_rate"] = st.sidebar.number_input("Late Delivery SLA Penalty ($/unit)", value=float(st.session_state["sla_penalty_rate"]), step=1.0)
 
 current_params = {k: st.session_state[k] for k in DEFAULT_PARAMS}
+params_key = tuple(sorted(current_params.items()))
 snap = df[df["order_day"] == selected_day].reset_index(drop=True)
-res = solve_replenishment_milp(snap, current_params)
+res = cached_solve(snap, params_key)
 
 # --- S&OP Disruption Copilot ---
 with st.expander("S&OP Disruption Copilot (Natural Language What-If Simulator)", expanded=True):
@@ -50,7 +57,7 @@ with st.expander("S&OP Disruption Copilot (Natural Language What-If Simulator)",
     )
     if col_btn.button("Simulate Shock", use_container_width=True) and user_prompt.strip():
         new_p, reasoning = parse_sop_scenario(user_prompt, current_params)
-        after_res = solve_replenishment_milp(snap, new_p)
+        after_res = cached_solve(snap, tuple(sorted(new_p.items())))
         if after_res is not None:
             for k, v in new_p.items():
                 st.session_state[k] = v
@@ -71,7 +78,7 @@ if res is None:
 else:
     plan = res["plan"]
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("ML-MILP Total Cost", f"${res['ml_cost']:,.2f}", f"{((res['ml_cost'] - res['trad_cost'])/max(1e-5, res['trad_cost']))*100:+.1f}% vs Static", delta_color="inverse",)
+    c1.metric("ML-MILP Total Cost", f"${res['ml_cost']:,.2f}", f"{((res['ml_cost'] - res['trad_cost'])/max(1e-5, res['trad_cost']))*100:+.1f}% vs Static", delta_color="inverse")
     c2.metric("Unmet Demand", f"{res['ml_unmet']:.1f} units", f"{res['ml_unmet'] - res['trad_unmet']:+.1f} vs Static", delta_color="inverse")
     c3.metric("Expedited Share", f"{res['expedited_share']:.1f}%")
     c4.metric("Warehouse Util.", f"{res['warehouse_util']:.1f}%")
@@ -117,13 +124,11 @@ else:
     st.markdown("---")
     st.subheader("AI Disruption Copilot (RAG + SOP Citations)")
 
-    # Auto-flag the SKU with the highest delay probability for the selected day
     highest_risk_idx = plan["pred_delay_prob"].idxmax()
-    default_sku = plan.loc[highest_risk_idx, "category_name"]
     selected_sku = st.selectbox(
         "Select SKU to diagnose (defaults to highest delay risk)",
-         plan["category_name"].tolist(),
-         index=int(highest_risk_idx),
+        plan["category_name"].tolist(),
+        index=int(highest_risk_idx),
     )
 
     if st.button("Generate SOP Mitigation Checklist"):
@@ -138,6 +143,7 @@ else:
         api_key = st.secrets.get("GROQ_API_KEY", None)
         with st.spinner("Retrieving SOPs from ChromaDB & generating checklist via Groq..."):
             try:
+                from copilot import generate_mitigation_plan  # Lazy import so app boots fast
                 memo, used_sops = generate_mitigation_plan(sku_row, constraints, api_key=api_key)
                 st.markdown(memo)
                 with st.expander("View Retrieved SOP Chunks (ChromaDB)"):
@@ -146,7 +152,7 @@ else:
                         st.caption(s["content"])
             except Exception as e:
                 st.error(f"Copilot error: {e}")
-    
+
     csv_export = plan[["order_day"] + display_cols].to_csv(index=False).encode("utf-8")
     st.download_button(
         label="Export Daily ERP Purchase Orders (CSV)",
