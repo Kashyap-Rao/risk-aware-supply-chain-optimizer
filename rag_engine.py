@@ -1,14 +1,18 @@
 import os
 import glob
-import chromadb
-from chromadb.utils import embedding_functions
+import streamlit as st
 
 SOPS_DIR = "sops"
 CHROMA_PATH = "chroma_db"
 COLLECTION_NAME = "supply_chain_sops"
 
+
+@st.cache_resource(show_spinner="Loading SOP Knowledge Base...")
 def build_or_load_vector_db():
     """Loads SOP markdown files, chunks them by section, and indexes them in ChromaDB."""
+    import chromadb
+    from chromadb.utils import embedding_functions
+
     client = chromadb.PersistentClient(path=CHROMA_PATH)
     ef = embedding_functions.SentenceTransformerEmbeddingFunction(
         model_name="all-MiniLM-L6-v2"
@@ -47,6 +51,7 @@ def build_or_load_vector_db():
 
     return collection
 
+
 def retrieve_sops(query: str, top_k: int = 3):
     """Returns top_k relevant SOP chunks with source metadata."""
     collection = build_or_load_vector_db()
@@ -61,6 +66,7 @@ def retrieve_sops(query: str, top_k: int = 3):
             "content": doc
         })
     return hits
+
 
 if __name__ == "__main__":
     # Quick local sanity test
